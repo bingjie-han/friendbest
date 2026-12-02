@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#05040a">
+<title>for Sudieyao</title>
+<style>
+  :root { color-scheme:dark; }
+  * { box-sizing:border-box; }
+  html,body { width:100%;height:100%;margin:0;overflow:hidden;background:#05040a; }
+  body { color:#fff2f8;font-family:Georgia,"Times New Roman",serif; }
+  canvas { position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none; }
+  .shade { position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at 60% 47%,transparent 30%,rgba(3,2,8,.38) 100%); }
+  h1 { position:fixed;z-index:1;left:clamp(26px,9vw,145px);top:50%;margin:0;transform:translateY(-50%);font-size:clamp(48px,7.3vw,94px);font-weight:400;font-style:italic;letter-spacing:-.055em;color:#ffe5f0;text-shadow:0 0 25px rgba(255,149,195,.2);white-space:nowrap;animation:arrive 1.4s cubic-bezier(.2,.8,.2,1) both; }
+  h1::after { content:"";display:block;width:68%;height:1px;margin:14px 0 0 3px;background:linear-gradient(90deg,rgba(255,184,215,.8),transparent);transform:scaleX(0);transform-origin:left;animation:rule-in 1s 1.1s ease forwards; }
+  @keyframes arrive { from { opacity:0;transform:translate(-8px,-48%); } to { opacity:1;transform:translate(0,-50%); } }
+  @keyframes rule-in { to { transform:scaleX(1); } }
+  @media(max-width:700px) { h1 { left:22px;top:7%;transform:none;font-size:clamp(42px,12vw,68px); } @keyframes arrive { from { opacity:0;transform:translateY(8px); } to { opacity:1;transform:translateY(0); } } }
+</style>
+</head>
+<body>
+<canvas id="scene" aria-label="A pink three-dimensional Christmas tree with flying butterflies and falling snow"></canvas>
+<div class="shade"></div>
+<h1>for Sudieyao</h1>
+<script>
+(() => {
+  const canvas=document.querySelector('#scene'),ctx=canvas.getContext('2d',{alpha:false});
+  let w=0,h=0,dpr=1,rotation=-.32,targetRotation=-.32,dragging=false,lastX=0,lastTime=0;
+  let seed=927451;
+  const random=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;};
+  const rand=(a,b)=>a+random()*(b-a);
+  const tree=[],garland=[],ornaments=[];
+  for(let i=0;i<7600;i++){
+    const y=5.65*Math.sqrt(random()), radius=(.18+(1-y/5.65)*1.72)*Math.sqrt(random());
+    const a=random()*Math.PI*2;
+    tree.push({x:Math.cos(a)*radius,y,z:Math.sin(a)*radius,r:rand(.65,1.55),tone:random(),phase:rand(0,6.28),delay:random()});
+  }
+  for(let i=0;i<1450;i++){
+    const t=i/1449,y=.08+t*5.58,a=t*Math.PI*2*8.8,r=.16+(1-t)*1.72;
+    garland.push({x:Math.cos(a)*r,y,z:Math.sin(a)*r,r:rand(.8,1.8),phase:rand(0,6.28),delay:random()});
+  }
+  for(let i=0;i<34;i++){
+    const y=.35+(i+.5)/34*4.9,a=i*2.399963,r=(.24+(1-y/5.65)*1.52)*rand(.8,1.03);
+    ornaments.push({x:Math.cos(a)*r,y,z:Math.sin(a)*r,color:i%3===0?'#ffe8a1':i%2?'#ff9cc8':'#ffd6e7'});
+  }
+  const snow=Array.from({length:74},()=>({x:rand(0,1),y:rand(0,1),r:rand(.7,2),v:rand(.00018,.00052),phase:rand(0,6.28),sway:rand(.003,.013),color:random()<.72?'#f7f4fb':'#b9ddf4',alpha:rand(.28,.72)}));
+  function resize(){dpr=Math.min(devicePixelRatio||1,2);w=innerWidth;h=innerHeight;canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);}
+  addEventListener('resize',resize);resize();
+  canvas.addEventListener('pointerdown',e=>{dragging=true;lastX=e.clientX;canvas.setPointerCapture(e.pointerId);canvas.style.cursor='grabbing';});
+  canvas.addEventListener('pointermove',e=>{if(!dragging)return;targetRotation+=(e.clientX-lastX)*.012;lastX=e.clientX;});
+  const endDrag=()=>{dragging=false;canvas.style.cursor='grab';};
+  canvas.addEventListener('pointerup',endDrag);canvas.addEventListener('pointercancel',endDrag);canvas.style.cursor='grab';
+  function project(p,time,scale,cx,cy){
+    const sway=Math.sin(time*.00028)*.045,x=p.x*Math.cos(rotation)+p.z*Math.sin(rotation),z=-p.x*Math.sin(rotation)+p.z*Math.cos(rotation),xx=x*Math.cos(sway)-p.y*.025*Math.sin(sway),camera=9.2,perspective=camera/(camera+z*.56);
+    return {x:cx+xx*scale*perspective,y:cy-(p.y-2.82)*scale*perspective,z,perspective};
+  }
+  function dot(x,y,r,color,alpha,blur=0){ctx.globalAlpha=alpha;ctx.fillStyle=color;if(blur){ctx.shadowColor=color;ctx.shadowBlur=blur;}ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0;}
+  function drawSnow(time){
+    for(const f of snow){f.y+=f.v*(h/900);if(f.y>1.02)f.y=-.02;const x=((f.x+Math.sin(time*.00035+f.phase)*f.sway+1)%1)*w,y=f.y*h,r=f.r*(.82+f.y*.3),a=f.alpha*(.78+.22*Math.sin(time*.001+f.phase));dot(x,y,r,f.color,a,r>1.5?5:2);}
+  }
+  function drawButterfly(x,y,size,angle,phase,alpha){
+    ctx.save();ctx.translate(x,y);ctx.rotate(angle);ctx.globalAlpha=alpha;
+    const flap=Math.sin(phase)*.72,wing='#ffc4de',edge='#fff0f7';
+    ctx.shadowColor='#ff8fbd';ctx.shadowBlur=12;ctx.fillStyle=wing;ctx.strokeStyle=edge;ctx.lineWidth=Math.max(.55,size*.035);
+    for(const side of [-1,1]){
+      ctx.save();ctx.scale(side,1);ctx.rotate(flap);
+      ctx.beginPath();ctx.moveTo(0,0);ctx.bezierCurveTo(size*.08,-size*.28,size*.58,-size*.64,size*.72,-size*.28);ctx.bezierCurveTo(size*.84,size*.03,size*.38,size*.18,size*.04,size*.08);ctx.closePath();ctx.fill();ctx.stroke();
+      ctx.beginPath();ctx.moveTo(0,size*.02);ctx.bezierCurveTo(size*.2,size*.02,size*.45,size*.2,size*.4,size*.39);ctx.bezierCurveTo(size*.24,size*.48,size*.06,size*.27,0,size*.11);ctx.closePath();ctx.fill();ctx.stroke();ctx.restore();
+    }
+    ctx.shadowBlur=0;ctx.strokeStyle='#ffeaf4';ctx.lineWidth=Math.max(.7,size*.035);ctx.beginPath();ctx.moveTo(0,-size*.08);ctx.lineTo(0,size*.22);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(0,-size*.08);ctx.quadraticCurveTo(-size*.12,-size*.24,-size*.2,-size*.25);ctx.moveTo(0,-size*.08);ctx.quadraticCurveTo(size*.12,-size*.24,size*.2,-size*.25);ctx.stroke();ctx.restore();
+  }
+  function frame(now){
+    requestAnimationFrame(frame);const time=now||0,dt=lastTime?Math.min(2.5,(time-lastTime)/16.67):1;lastTime=time;
+    if(!dragging)targetRotation+=.00062*dt;rotation+=(targetRotation-rotation)*.055;
+    ctx.globalAlpha=1;ctx.fillStyle='#05040a';ctx.fillRect(0,0,w,h);drawSnow(time);
+    const compact=w<700,scale=Math.min(h*(compact?.132:.142),w*(compact?.34:.43)),cx=w*(compact?.52:.66),cy=h*(compact?.55:.54);
+    const points=[];
+    for(const p of tree){const delay=p.delay*720+p.y*72,u=Math.max(0,Math.min(1,(time-delay)/2900)),ease=u*u*(3-2*u),away=1-ease,angle=p.delay*6.28+away*10;
+      const q=project({x:p.x+Math.cos(angle)*away*1.5,y:p.y+away*.7,z:p.z+Math.sin(angle)*away*1.5},time,scale,cx,cy);
+      points.push({...q,type:0,p,alpha:.03+.97*ease});}
+    for(const p of garland){const delay=p.delay*680+p.y*68,u=Math.max(0,Math.min(1,(time-delay)/2800)),ease=u*u*(3-2*u),away=1-ease;
+      const q=project({x:p.x+Math.cos(time*.001+p.phase)*away*.5,y:p.y+away*.55,z:p.z+Math.sin(time*.001+p.phase)*away*.5},time,scale,cx,cy);
+      points.push({...q,type:1,p,alpha:.04+.96*ease});}
+    points.sort((a,b)=>a.z-b.z);
+    for(const q of points){const twinkle=.75+.25*Math.sin(time*.002+q.p.phase),r=q.p.r*q.perspective*(q.type?1.04:1);if(q.type)dot(q.x,q.y,r,'#fff0f7',twinkle*q.alpha,9);else {const light=50+q.p.tone*22;dot(q.x,q.y,r,`hsl(${326+q.p.tone*20} 88% ${light}%)`,(.82+twinkle*.18)*q.alpha,4);}}
+    for(const o of ornaments){const q=project(o,time,scale,cx,cy),a=Math.min(1,time/3000);dot(q.x,q.y,3.5*q.perspective,o.color,a,12);}
+    const top=project({x:0,y:5.9,z:0},time,scale,cx,cy),shine=.8+.2*Math.sin(time*.0025);
+    ctx.save();ctx.globalAlpha=Math.min(1,time/3000);ctx.translate(top.x,top.y);ctx.rotate(time*.0001);ctx.strokeStyle='#ffe8a1';ctx.lineWidth=1.5;ctx.shadowColor='#ffd5e3';ctx.shadowBlur=17;
+    for(let i=0;i<8;i++){ctx.rotate(Math.PI/4);ctx.beginPath();ctx.moveTo(0,-2);ctx.lineTo(0,-10*shine);ctx.stroke();}ctx.fillStyle='#fff2cd';ctx.beginPath();ctx.arc(0,0,4.2*shine,0,Math.PI*2);ctx.fill();ctx.restore();
+    for(let i=0;i<5;i++){
+      const speed=.00023+i*.000035,angle=time*speed+i*1.36,radius=(1.05+.23*Math.sin(time*.0007+i))*scale,yLevel=1.05+(i%3)*1.62+Math.sin(time*.00055+i)*.28;
+      const p={x:Math.cos(angle)*radius/scale,y:yLevel,z:Math.sin(angle)*radius/scale},q=project(p,time,scale,cx,cy);
+      const size=(compact?12:15)*(0.8+.25*Math.sin(time*.001+i));drawButterfly(q.x,q.y,size,Math.sin(angle+.5)*.38,time*.012+i*1.8,.8+.18*Math.sin(time*.001+i));
+    }
+    ctx.globalAlpha=1;
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
