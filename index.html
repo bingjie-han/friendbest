@@ -27,7 +27,7 @@
 <script>
 (() => {
   const canvas=document.querySelector('#scene'),ctx=canvas.getContext('2d',{alpha:false});
-  let w=0,h=0,dpr=1,rotation=-.32,targetRotation=-.32,dragging=false,lastX=0,lastTime=0;
+  let w=0,h=0,dpr=1,rotation=-.32,targetRotation=-.32,tilt=0,targetTilt=0,dragging=false,mouseActive=false,lastX=0,lastY=0,lastTime=0;
   let seed=927451;
   const random=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;};
   const rand=(a,b)=>a+random()*(b-a);
@@ -46,16 +46,28 @@
     const y=.35+(i+.5)/34*4.9,a=i*2.399963,r=(.24+(1-y/5.65)*1.52)*rand(.8,1.03);
     ornaments.push({x:Math.cos(a)*r,y,z:Math.sin(a)*r,color:i%3===0?'#ffe8a1':i%2?'#ff9cc8':'#ffd6e7'});
   }
+  const floaters=Array.from({length:150},()=>{
+    const y=rand(.25,5.45),treeRadius=.18+(1-y/5.65)*1.72;
+    return {y,angle:rand(0,6.28),radius:treeRadius*rand(1.06,1.43)+.12,speed:rand(.00012,.00034)*(random()<.5?-1:1),size:rand(.65,1.65),phase:rand(0,6.28),color:random()<.57?'#ffadd0':'#fff0f7'};
+  });
   const snow=Array.from({length:74},()=>({x:rand(0,1),y:rand(0,1),r:rand(.7,2),v:rand(.00018,.00052),phase:rand(0,6.28),sway:rand(.003,.013),color:random()<.72?'#f7f4fb':'#b9ddf4',alpha:rand(.28,.72)}));
   function resize(){dpr=Math.min(devicePixelRatio||1,2);w=innerWidth;h=innerHeight;canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);}
   addEventListener('resize',resize);resize();
-  canvas.addEventListener('pointerdown',e=>{dragging=true;lastX=e.clientX;canvas.setPointerCapture(e.pointerId);canvas.style.cursor='grabbing';});
-  canvas.addEventListener('pointermove',e=>{if(!dragging)return;targetRotation+=(e.clientX-lastX)*.012;lastX=e.clientX;});
+  canvas.addEventListener('pointerdown',e=>{dragging=true;mouseActive=false;lastX=e.clientX;lastY=e.clientY;canvas.setPointerCapture(e.pointerId);canvas.style.cursor='grabbing';});
+  canvas.addEventListener('pointermove',e=>{
+    if(dragging){targetRotation+=(e.clientX-lastX)*.012;targetTilt=Math.max(-.48,Math.min(.48,targetTilt+(lastY-e.clientY)*.007));lastX=e.clientX;lastY=e.clientY;return;}
+    if(e.pointerType==='mouse'){
+      mouseActive=true;
+      targetRotation=-.32+((e.clientX/w)-.5)*.92;
+      targetTilt=Math.max(-.42,Math.min(.42,(.5-e.clientY/h)*.72));
+    }
+  });
+  canvas.addEventListener('pointerleave',()=>{if(!dragging){mouseActive=false;targetRotation=-.32;targetTilt=0;}});
   const endDrag=()=>{dragging=false;canvas.style.cursor='grab';};
   canvas.addEventListener('pointerup',endDrag);canvas.addEventListener('pointercancel',endDrag);canvas.style.cursor='grab';
   function project(p,time,scale,cx,cy){
-    const sway=Math.sin(time*.00028)*.045,x=p.x*Math.cos(rotation)+p.z*Math.sin(rotation),z=-p.x*Math.sin(rotation)+p.z*Math.cos(rotation),xx=x*Math.cos(sway)-p.y*.025*Math.sin(sway),camera=9.2,perspective=camera/(camera+z*.56);
-    return {x:cx+xx*scale*perspective,y:cy-(p.y-2.82)*scale*perspective,z,perspective};
+    const sway=Math.sin(time*.00028)*.045,x=p.x*Math.cos(rotation)+p.z*Math.sin(rotation),z0=-p.x*Math.sin(rotation)+p.z*Math.cos(rotation),yy=p.y*Math.cos(tilt)-z0*Math.sin(tilt),z= p.y*Math.sin(tilt)+z0*Math.cos(tilt),xx=x*Math.cos(sway)-yy*.025*Math.sin(sway),camera=9.2,perspective=camera/(camera+z*.56);
+    return {x:cx+xx*scale*perspective,y:cy-(yy-2.82)*scale*perspective,z,perspective};
   }
   function dot(x,y,r,color,alpha,blur=0){ctx.globalAlpha=alpha;ctx.fillStyle=color;if(blur){ctx.shadowColor=color;ctx.shadowBlur=blur;}ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0;}
   function drawSnow(time){
@@ -75,7 +87,8 @@
   }
   function frame(now){
     requestAnimationFrame(frame);const time=now||0,dt=lastTime?Math.min(2.5,(time-lastTime)/16.67):1;lastTime=time;
-    if(!dragging)targetRotation+=.00062*dt;rotation+=(targetRotation-rotation)*.055;
+    if(!dragging&&!mouseActive)targetRotation+=.00062*dt;
+    rotation+=(targetRotation-rotation)*.055;tilt+=(targetTilt-tilt)*.05;
     ctx.globalAlpha=1;ctx.fillStyle='#05040a';ctx.fillRect(0,0,w,h);drawSnow(time);
     const compact=w<700,scale=Math.min(h*(compact?.132:.142),w*(compact?.34:.43)),cx=w*(compact?.52:.66),cy=h*(compact?.55:.54);
     const points=[];
@@ -85,8 +98,11 @@
     for(const p of garland){const delay=p.delay*680+p.y*68,u=Math.max(0,Math.min(1,(time-delay)/2800)),ease=u*u*(3-2*u),away=1-ease;
       const q=project({x:p.x+Math.cos(time*.001+p.phase)*away*.5,y:p.y+away*.55,z:p.z+Math.sin(time*.001+p.phase)*away*.5},time,scale,cx,cy);
       points.push({...q,type:1,p,alpha:.04+.96*ease});}
+    for(const p of floaters){const angle=p.angle+time*p.speed,r=p.radius*(1+.06*Math.sin(time*.001+p.phase));
+      const q=project({x:Math.cos(angle)*r,y:p.y+.08*Math.sin(time*.0014+p.phase),z:Math.sin(angle)*r},time,scale,cx,cy);
+      points.push({...q,type:2,p,alpha:.54+.25*Math.sin(time*.0017+p.phase)});}
     points.sort((a,b)=>a.z-b.z);
-    for(const q of points){const twinkle=.75+.25*Math.sin(time*.002+q.p.phase),r=q.p.r*q.perspective*(q.type?1.04:1);if(q.type)dot(q.x,q.y,r,'#fff0f7',twinkle*q.alpha,9);else {const light=50+q.p.tone*22;dot(q.x,q.y,r,`hsl(${326+q.p.tone*20} 88% ${light}%)`,(.82+twinkle*.18)*q.alpha,4);}}
+    for(const q of points){const twinkle=.75+.25*Math.sin(time*.002+q.p.phase),r=(q.type===2?q.p.size:q.p.r)*q.perspective*(q.type===1?1.04:1);if(q.type===1)dot(q.x,q.y,r,'#fff0f7',twinkle*q.alpha,9);else if(q.type===2)dot(q.x,q.y,r,q.p.color,twinkle*q.alpha,7);else {const light=50+q.p.tone*22;dot(q.x,q.y,r,`hsl(${326+q.p.tone*20} 88% ${light}%)`,(.82+twinkle*.18)*q.alpha,4);}}
     for(const o of ornaments){const q=project(o,time,scale,cx,cy),a=Math.min(1,time/3000);dot(q.x,q.y,3.5*q.perspective,o.color,a,12);}
     const top=project({x:0,y:5.9,z:0},time,scale,cx,cy),shine=.8+.2*Math.sin(time*.0025);
     ctx.save();ctx.globalAlpha=Math.min(1,time/3000);ctx.translate(top.x,top.y);ctx.rotate(time*.0001);ctx.strokeStyle='#ffe8a1';ctx.lineWidth=1.5;ctx.shadowColor='#ffd5e3';ctx.shadowBlur=17;
